@@ -518,8 +518,16 @@
                 </div>
 
 
-                <!-- Location & Note input -->
+                <!-- Applicant and site details -->
                 <div class="grid sm:grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <label for="applicantName" class="block text-xs font-semibold text-slate-300 mb-1">신청자 성함</label>
+                        <input type="text" id="applicantName" autocomplete="name" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-brand-500">
+                    </div>
+                    <div>
+                        <label for="applicantPhone" class="block text-xs font-semibold text-slate-300 mb-1">연락처</label>
+                        <input type="tel" id="applicantPhone" autocomplete="tel" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-brand-500">
+                    </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1">현장 위치 (지역/아파트명 등)</label>
                         <input type="text" id="siteLocation" placeholder="예: 00아파트 00동 00호" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-500">
@@ -765,6 +773,8 @@
             const checkboxes = document.querySelectorAll('#checkboxGroup input[type="checkbox"]');
             const previewText = document.getElementById('previewText');
             const selectedCountText = document.getElementById('selectedCountText');
+            const applicantName = document.getElementById('applicantName');
+            const applicantPhone = document.getElementById('applicantPhone');
             const siteLocation = document.getElementById('siteLocation');
             const siteDate = document.getElementById('siteDate');
 
@@ -784,11 +794,15 @@
                 }
 
 
+                const name = applicantName.value.trim() || "(성함 미입력)";
+                const phone = applicantPhone.value.trim() || "(연락처 미입력)";
                 const loc = siteLocation.value.trim() || "(현장위치 미입력)";
                 const date = siteDate.value.trim() || "(희망일자 미입력)";
 
 
                 let message = `[인테리어 현장대행 문의]\n`;
+                message += `• 신청자 성함: ${name}\n`;
+                message += `• 연락처: ${phone}\n`;
                 message += `• 현장위치: ${loc}\n`;
                 message += `• 희망일자: ${date}\n`;
                 message += `• 요청작업:\n  - ${selected.join('\n  - ')}\n`;
@@ -800,6 +814,8 @@
 
 
             checkboxes.forEach(cb => cb.addEventListener('change', updatePreview));
+            applicantName.addEventListener('input', updatePreview);
+            applicantPhone.addEventListener('input', updatePreview);
             siteLocation.addEventListener('input', updatePreview);
             siteDate.addEventListener('input', updatePreview);
 
