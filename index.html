@@ -448,7 +448,7 @@
                         Quick Quote Builder
                     </span>
                     <h2 class="text-2xl sm:text-3xl font-extrabold">간편 현장 대행 신청</h2>
-                    <p class="text-slate-300 text-sm mt-2">필요하신 작업 항목을 선택하시면 문자/전화 문의용 요청서가 자동으로 구성됩니다.</p>
+                    <p class="text-slate-300 text-sm mt-2">작업 항목을 선택하고 성함과 연락처를 입력한 뒤 신청 등록을 눌러 주세요.</p>
                 </div>
 
 
@@ -546,22 +546,27 @@
                         <span id="selectedCountText" class="text-amber-400 font-semibold">선택된 항목: 0개</span>
                     </div>
                     <div id="previewText" class="text-xs text-slate-300 font-mono leading-relaxed min-h-[60px]">
-                        위의 작업 항목을 체크해주시면 문자/이메일 내용이 자동으로 구성됩니다.
+                        작업 항목을 선택하면 신청 내용이 표시됩니다.
                     </div>
                 </div>
 
 
                 <!-- Action Buttons -->
+                <label class="flex gap-3 items-start mb-4 text-sm text-slate-200 cursor-pointer">
+                    <input id="requestConsent" type="checkbox" class="mt-1 w-5 h-5 shrink-0 accent-amber-400">
+                    <span>신청 처리와 상담 연락을 위해 성함, 연락처, 선택 작업 및 입력한 현장 위치와 희망 일정을 수집하고 담당자에게 이메일로 전달하는 데 동의합니다. (필수)</span>
+                </label>
                 <div class="flex flex-col sm:flex-row gap-3">
-                    <button id="sendEmailBtn" class="flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3 px-6 rounded-xl text-center text-sm transition-all flex items-center justify-center gap-2">
-                        <i data-lucide="mail" class="w-4 h-4"></i>
-                        <span>이메일 작성하여 보내기</span>
+                    <button id="submitRequestBtn" type="button" class="flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3 px-6 rounded-xl text-center text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-60">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span>신청 등록</span>
                     </button>
                     <button id="copyTextBtn" class="bg-slate-800 hover:bg-slate-700 text-white font-medium py-3 px-6 rounded-xl text-center text-sm transition-all flex items-center justify-center gap-2 border border-slate-700">
                         <i data-lucide="copy" class="w-4 h-4"></i>
                         <span>내용 복사하기</span>
                     </button>
                 </div>
+                <p id="requestStatus" role="status" class="mt-3 text-sm font-semibold text-amber-300"></p>
 
 
             </div>
@@ -725,7 +730,7 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             // Initialize Lucide icons
-            lucide.createIcons();
+            window.lucide?.createIcons();
 
 
             // Mobile menu toggle
@@ -779,17 +784,21 @@
             const siteDate = document.getElementById('siteDate');
 
 
-            function updatePreview() {
-                const selected = Array.from(checkboxes)
+            function selectedTasks() {
+                return Array.from(checkboxes)
                     .filter(cb => cb.checked)
                     .map(cb => cb.value);
+            }
+
+            function updatePreview() {
+                const selected = selectedTasks();
 
 
                 selectedCountText.textContent = `선택된 항목: ${selected.length}개`;
 
 
                 if (selected.length === 0) {
-                    previewText.textContent = "위의 작업 항목을 체크해주시면 문자 내용이 자동으로 구성됩니다.";
+                    previewText.textContent = "작업 항목을 선택하면 신청 내용이 표시됩니다.";
                     return;
                 }
 
@@ -835,7 +844,7 @@
             // Copy text button logic
             document.getElementById('copyTextBtn').addEventListener('click', () => {
                 const text = previewText.textContent;
-                if (!text || text.includes("위의 작업 항목을")) {
+                if (!selectedTasks().length) {
                     showToast("먼저 작업 항목을 한 개 이상 선택해주세요.");
                     return;
                 }
@@ -853,19 +862,80 @@
             });
 
 
-            // Send Email Button
-            document.getElementById('sendEmailBtn').addEventListener('click', () => {
-                const text = previewText.textContent;
-                if (!text || text.includes("위의 작업 항목을")) {
+            const requestEndpoint = "https://admin-hub-production-5a8096d7.up.railway.app/public/doum";
+            const submitRequestBtn = document.getElementById('submitRequestBtn');
+            const status = document.getElementById('requestStatus');
+            const consent = document.getElementById('requestConsent');
+            const fields=[applicantName,applicantPhone,siteLocation,siteDate,consent,...checkboxes];
+            applicantName.maxLength=60;
+            applicantPhone.maxLength=24;
+            siteLocation.maxLength=200;
+            siteDate.maxLength=100;
+            fields.forEach(field=>field.addEventListener('input',()=>{
+                status.textContent='';
+                submitRequestBtn.disabled=false;
+                submitRequestBtn.querySelector('span').textContent='신청 등록';
+            }));
+            let pendingRequest;
+
+            submitRequestBtn.addEventListener('click', async () => {
+                const details = {
+                    name: applicantName.value.trim(),
+                    phone: applicantPhone.value.trim(),
+                    location: siteLocation.value.trim(),
+                    date: siteDate.value.trim(),
+                    tasks: selectedTasks(), consent: consent.checked
+                };
+                if (!details.tasks.length) {
                     showToast("먼저 작업 항목을 선택해주세요.");
                     return;
                 }
-                const email = "doumman8204@gmail.com";
-                const subject = encodeURIComponent("[인테리어 현장대행 문의]");
-                const encodedText = encodeURIComponent(text);
-               
-                // Open mailto link
-                window.location.href = `mailto:${email}?subject=${subject}&body=${encodedText}`;
+                if (!details.name || !details.phone) {
+                    showToast("신청자 성함과 연락처를 입력해주세요.");
+                    (details.name ? applicantPhone : applicantName).focus();
+                    return;
+                }
+                if (!/^[+()0-9 -]+$/.test(details.phone) || !/^\d{8,15}$/.test(details.phone.replace(/\D/g,''))) {
+                    status.textContent='연락처를 확인해 주세요.';
+                    applicantPhone.focus();
+                    return;
+                }
+                if (!consent.checked) {
+                    status.textContent='신청하려면 개인정보 수집 및 이용에 동의해 주세요.';
+                    consent.focus();
+                    return;
+                }
+
+                const snapshot = JSON.stringify(details);
+                if (pendingRequest?.snapshot !== snapshot) {
+                    pendingRequest = { snapshot, id: crypto.randomUUID() };
+                }
+                submitRequestBtn.disabled = true;
+                fields.forEach(field=>field.disabled=true);
+                status.textContent='신청을 저장하고 있습니다.';
+                const label = submitRequestBtn.querySelector('span');
+                label.textContent = '등록 중…';
+                try {
+                    const response = await fetch(requestEndpoint, {
+                        method: 'POST',
+                          headers: {'Content-Type':'application/json'},
+                          credentials:'omit',
+                        body: JSON.stringify({ ...details, id: pendingRequest.id }),
+                        signal: AbortSignal.timeout(50000)
+                    });
+                    const result=await response.json();
+                    if (!response.ok || result.ok !== true || result.id!==pendingRequest.id) {
+                        throw new Error('Registration failed');
+                    }
+                    status.textContent='신청이 접수되었습니다. 접수번호 '+result.id.slice(0,8);
+                    label.textContent='접수 완료';
+                } catch {
+                    status.textContent='등록을 확인하지 못했습니다. 잠시 후 같은 내용으로 다시 시도해 주세요.';
+                    submitRequestBtn.disabled=false;
+                    label.textContent='다시 시도';
+                } finally {
+                    fields.forEach(field=>field.disabled=false);
+                }
             });
         });
     </script>
